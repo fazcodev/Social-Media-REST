@@ -38,6 +38,16 @@ router.get('/feeds', auth, async (req, res) => {
       .skip(parseInt(req.query.skip))
       .limit(parseInt(req.query.limit));
 
+    // Look up the viewer's likes and saves for the whole page in two queries
+    // instead of two queries per post.
+    const postIds = posts.map((p) => p._id);
+    const [likes, saves] = await Promise.all([
+      Like.find({ user: req.user._id, post: { $in: postIds } }, 'post').lean(),
+      Saved.find({ user: req.user._id, post: { $in: postIds } }, 'post').lean(),
+    ]);
+    const likedIds = new Set(likes.map((l) => String(l.post)));
+    const savedIds = new Set(saves.map((s) => String(s.post)));
+
     // Enhance posts with signed URLs and like/save status
     const enhancedPosts = await Promise.all(
       posts.map(async (postdoc) => {
@@ -56,13 +66,8 @@ router.get('/feeds', auth, async (req, res) => {
           );
         }
 
-        const [like, saved] = await Promise.all([
-          Like.findOne({ post: post._id, user: req.user._id }),
-          Saved.findOne({ post: post._id, user: req.user._id }),
-        ]);
-
-        post.isLiked = !!like;
-        post.isSaved = !!saved;
+        post.isLiked = likedIds.has(String(post._id));
+        post.isSaved = savedIds.has(String(post._id));
         return post;
       })
     );

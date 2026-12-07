@@ -43,7 +43,7 @@ router.post('/posts', uploadImage.single('image'), auth, async (req, res) => {
   }
 });
 
-router.get('/:username/posts', async (req, res) => {
+router.get('/:username/posts', auth, async (req, res) => {
   try {
     const user = await User.findOne({ username: req.params.username });
     // populate posts with user info only name and username and avatarURL
@@ -70,19 +70,14 @@ router.get('/:username/posts', async (req, res) => {
           }),
           { expiresIn: 60 * 10 }
         );
-        const [like, saved] = await Promise.all([
-          Like.findOne({
-            post: post._id,
-            user: user._id, // Revert to user._id as route is public (no auth)
-          }),
-          Saved.findOne({
-            post: post._id,
-            user: user._id,
-          }),
-        ]);
-        post.isLiked = !!like;
-        post.isSaved = !!saved;
       }
+      // Flags describe the viewer (req.user), not the profile owner (user).
+      const [like, saved] = await Promise.all([
+        Like.findOne({ post: post._id, user: req.user._id }),
+        Saved.findOne({ post: post._id, user: req.user._id }),
+      ]);
+      post.isLiked = !!like;
+      post.isSaved = !!saved;
       posts.push(post);
     }
     res.status(200).json(posts);
